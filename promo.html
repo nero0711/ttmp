@@ -1,0 +1,817 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#05121f">
+<title>Тайный Дедик-Морозик</title>
+<style>
+  html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#05121f}
+  #scene{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+  .vignette{position:fixed;inset:0;pointer-events:none;
+    background:radial-gradient(ellipse at 50% 46%,transparent 40%,rgba(3,14,24,.66) 100%)}
+  .ui{position:fixed;inset:0;pointer-events:none;display:flex;flex-direction:column;
+    justify-content:space-between;padding:clamp(14px,3vw,36px);
+    font-family:'Trebuchet MS',Verdana,sans-serif;color:#e8f1ea}
+  .top{display:flex;justify-content:space-between;align-items:flex-start;gap:16px}
+  .brand{display:flex;align-items:center;gap:12px}
+  .brand .mark{font-family:Georgia,serif;font-size:clamp(28px,5vw,48px);line-height:1;
+    color:#f2d294;text-shadow:0 0 26px rgba(242,210,148,.55)}
+  .brand small{display:block;font-size:clamp(7px,1vw,10px);letter-spacing:.34em;color:#a8c6c4}
+  .brand b{display:block;font-size:clamp(12px,1.9vw,18px);letter-spacing:.2em;font-weight:600}
+  .moon-note{font:clamp(7px,1vw,9px)/2 'Courier New',monospace;letter-spacing:.24em;
+    color:#9dbdbc;text-align:right}
+  .bottom{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap}
+  .chips{display:flex;gap:10px;flex-wrap:wrap}
+  .chip{display:flex;align-items:center;gap:9px;padding:8px 14px;border-radius:999px;
+    border:1px solid rgba(160,200,200,.26);background:rgba(10,32,44,.55);
+    -webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);
+    font-size:clamp(8px,1.05vw,11px);letter-spacing:.07em}
+  .chip i{width:6px;height:6px;border-radius:50%;background:#b6dcd0;box-shadow:0 0 10px #b6dcd0}
+  .chip.gold i{background:#f2d294;box-shadow:0 0 10px #f2d294}
+  .chip.coral i{background:#ee8070;box-shadow:0 0 10px #ee8070}
+  .hint{font:clamp(7px,1vw,10px)/1.9 'Courier New',monospace;letter-spacing:.2em;
+    color:#8fb0b2;text-align:right}
+</style>
+</head>
+<body>
+<canvas id="scene" ></canvas>
+<div class="vignette"></div>
+<div class="ui">
+  <div class="top">
+    <div class="brand">
+      <span class="mark">✳</span>
+      <span><small>ТАЙНЫЙ</small><b>ДЕДИК-МОРОЗИК</b></span>
+    </div>
+    <div class="moon-note">ЗИМНИЙ СЕЗОН 2026 / 30</div>
+  </div>
+  <div class="bottom">
+    <div class="chips">
+      <!-- <span class="chip"><i></i>01 · Восхождение</span> -->
+      <!-- <span class="chip gold"><i></i>02 · Заснеженный лес</span> -->
+      <!-- <span class="chip coral"><i></i>Жеребьёвка под замком</span> -->
+    </div>
+    <!-- <div class="hint">СНЕГ · ЛУНА · ГОРЫ · ЁЛКИ<br>ОДНА КАРТИНКА — ДВА ПРИКЛЮЧЕНИЯ</div> -->
+  </div>
+</div>
+<script>
+(function(){
+'use strict';
+
+const canvas = document.getElementById('scene');
+const ctx    = canvas.getContext('2d', { alpha:false });
+const TAU    = Math.PI * 2;
+
+/* Виртуальная сцена: рисуем в этих координатах, потом масштабируем на экран */
+const VW = 1000, VH = 640;
+
+/* ============================================================
+   Утилиты рисования
+   ============================================================ */
+function rnd32(a){
+  return function(){
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+function ellipse(c,x,y,rx,ry,fill){
+  c.fillStyle = fill;
+  c.beginPath();
+  c.ellipse(x,y,Math.max(.01,rx),Math.max(.01,ry),0,0,TAU);
+  c.fill();
+}
+function round(c,x,y,w,h,r,fill,stroke){
+  c.beginPath();
+  if(c.roundRect){ c.roundRect(x,y,w,h,r); }
+  else{
+    const k = Math.min(r, Math.abs(w)/2, Math.abs(h)/2);
+    c.moveTo(x+k,y);
+    c.arcTo(x+w,y,x+w,y+h,k);
+    c.arcTo(x+w,y+h,x,y+h,k);
+    c.arcTo(x,y+h,x,y,k);
+    c.arcTo(x,y,x+w,y,k);
+    c.closePath();
+  }
+  if(fill){ c.fillStyle = fill; c.fill(); }
+  if(stroke){ c.strokeStyle = stroke; c.stroke(); }
+}
+function polygon(c,pts,fill,stroke){
+  c.beginPath();
+  for(let i=0;i<pts.length;i++){
+    const p = pts[i];
+    i ? c.lineTo(p[0],p[1]) : c.moveTo(p[0],p[1]);
+  }
+  c.closePath();
+  if(fill){ c.fillStyle = fill; c.fill(); }
+  if(stroke){ c.strokeStyle = stroke; c.stroke(); }
+}
+function starShape(c,x,y,r,color,points){
+  points = points || 5;
+  const p = [];
+  for(let i=0;i<points*2;i++){
+    const a = i*Math.PI/points - Math.PI/2;
+    const rr = i%2 ? r*0.43 : r;
+    p.push([x+Math.cos(a)*rr, y+Math.sin(a)*rr]);
+  }
+  polygon(c,p,color);
+}
+
+/* ============================================================
+   Ёлка (перенесена из game1.js)
+   ============================================================ */
+function tree(c,x,y,s,variant,lights){
+  s = s || 1; variant = variant || 0;
+  c.save();
+  c.translate(x,y);
+  c.scale(s,s);
+
+  ellipse(c,0,3,37,10,'rgba(21,62,73,.20)');
+  round(c,-5,-35,10,40,2,'#775c4c');
+
+  const colors = variant===1
+    ? ['#245b59','#32746a','#438779']
+    : ['#174c50','#216460','#2b7770'];
+
+  for(let i=0;i<3;i++){
+    const top = -145 + i*31;
+    const ww  = 32 + i*14;
+    const bot = top + 72;
+    polygon(c,[[0,top],[-ww,bot],[ww,bot]], colors[i]);
+    polygon(c,[
+      [0,top],[-ww*.72,bot-22],[-ww*.28,bot-28],[0,bot-20],
+      [ww*.3,bot-27],[ww*.65,bot-23]
+    ], '#dceee8');
+    polygon(c,[
+      [0,top+12],[ww*.12,bot-4],[ww,bot],[ww*.35,bot-10]
+    ], 'rgba(185,220,213,.17)');
+  }
+
+  if(lights){
+    c.strokeStyle = 'rgba(198,172,105,.35)';
+    c.lineWidth = 1;
+    c.beginPath();
+    c.moveTo(-24,-80); c.quadraticCurveTo(0,-62,31,-66);
+    c.moveTo(-36,-48); c.quadraticCurveTo(0,-28,43,-36);
+    c.stroke();
+    for(let i=0;i<9;i++){
+      const xx = Math.sin(i*2.4)*(23+i*1.5);
+      const yy = -82 + i*5;
+      c.shadowColor = i%2 ? '#f4cf79' : '#ee8a75';
+      c.shadowBlur = 8;
+      ellipse(c,xx,yy,2.4,2.4, i%2 ? '#f4cf79' : '#ee8a75');
+    }
+    c.shadowBlur = 0;
+    starShape(c,0,-149,8,'#f5d58c');
+  }
+  c.restore();
+}
+
+/* ============================================================
+   Подарок (перенесён из game1.js)
+   ============================================================ */
+function gift(c,x,y,s,color,open,skin){
+  s = s || 1; color = color || 0; open = open || 0;
+  c.save();
+  c.translate(x,y);
+  c.scale(s,s);
+
+  const pal = [
+    ['#dc7564','#f5d594'],
+    ['#73afa0','#f3dfb1'],
+    ['#d7ad64','#b95750'],
+    ['#8ba8bd','#f1dfb4']
+  ][color % 4];
+
+  const main   = (skin && skin.main)   || pal[0];
+  const lid    = (skin && skin.lid)    || pal[0];
+  const ribbon = (skin && skin.ribbon) || pal[1];
+
+  ellipse(c,0,5,29,8,'rgba(18,57,72,.20)');
+  round(c,-25,-37,50,40,4,main);
+  round(c,-25,-37,7,40,2,'rgba(255,255,255,.09)');
+  round(c,-5,-37,10,40,1,ribbon);
+
+  c.save();
+  c.translate(0,-open*32);
+  c.rotate(-open*.15);
+  round(c,-29,-46,58,13,3,lid,'rgba(255,255,255,.14)');
+  round(c,-5,-46,10,13,1,ribbon);
+  c.lineWidth = 4;
+  c.strokeStyle = ribbon;
+  c.beginPath();
+  c.moveTo(0,-45);
+  c.bezierCurveTo(-32,-69,-24,-76,0,-48);
+  c.bezierCurveTo(27,-77,33,-62,0,-45);
+  c.stroke();
+  c.restore();
+
+  c.restore();
+}
+
+/* ============================================================
+   Дед Мороз — стоит и зазывает (машет поднятой рукой)
+   ============================================================ */
+function santaWave(c,x,y,s,t,color){
+  color = color || '#db6258';
+  c.save();
+  c.translate(x,y);
+  c.scale(s,s);
+
+  const bob  = Math.sin(t*1.7)*1.5;
+  const sway = Math.sin(t*1.1)*0.012;
+
+  /* тень на снегу */
+  ellipse(c,0,2,26,7,'rgba(10,34,51,.34)');
+
+  c.translate(0,-bob);
+  c.rotate(sway);
+
+  /* ноги */
+  round(c,-15,-12,12,14,4,'#263b45');
+  round(c, 4,-12,12,14,4,'#263b45');
+
+  /* тулуп */
+  round(c,-20,-52,40,44,12,color,'rgba(115,63,67,.12)');
+  round(c,-2,-50,4,32,2,'#f5eee1');
+
+  /* левая рука опущена */
+  round(c,-24,-40,10,27,5,color);
+  ellipse(c,-19,-13,6,6,'#f1eee0');
+
+  /* правая рука — зазывает */
+  const wave = -2.35 + Math.sin(t*3.2)*0.35;
+  c.save();
+  c.translate(18,-46);
+  c.rotate(wave);
+  round(c,-5,-2,10,27,5,color);
+  ellipse(c,0,27,7.5,7.5,'#f1eee0');
+  ellipse(c,0,27,4.6,4.6,'#e4ded1');
+  c.restore();
+
+  /* пояс */
+  round(c,-20,-18,40,6,2,'#34454a');
+  round(c,-4,-19,9,8,1,null,'#efd191');
+
+  /* голова */
+  ellipse(c,0,-58,18,18,'#f0bd98');
+  ellipse(c,-12,-57,4,5,'#e6a68c');
+  ellipse(c, 12,-57,4,5,'#e6a68c');
+
+  /* борода */
+  polygon(c,[
+    [-17,-57],[-14,-39],[-6,-30],[0,-27],[10,-34],
+    [17,-48],[15,-58],[7,-51],[0,-53],[-8,-51]
+  ],'#f5f3e7');
+  ellipse(c,-6,-52,8,5,'#fff9ed');
+  ellipse(c, 6,-52,8,5,'#fff9ed');
+  ellipse(c, 0,-53,5,4,'#e9a582');
+
+  /* глаза */
+  ellipse(c,-7,-61,2,2.5,'#263e47');
+  ellipse(c, 7,-61,2,2.5,'#263e47');
+  ellipse(c,-7.5,-62,.6,.7,'#ffffff');
+  ellipse(c, 6.5,-62,.6,.7,'#ffffff');
+
+  /* шапка */
+  c.beginPath();
+  c.moveTo(-19,-66);
+  c.quadraticCurveTo(-16,-91,6,-90);
+  c.quadraticCurveTo(19,-88,23,-72);
+  c.lineTo(12,-74);
+  c.quadraticCurveTo(8,-82,2,-78);
+  c.lineTo(18,-66);
+  c.closePath();
+  c.fillStyle = color;
+  c.fill();
+  round(c,-20,-71,40,9,4,'#f7f3e8');
+  ellipse(c,23,-71,6,6,'#fff8e8');
+
+  c.restore();
+}
+
+/* ============================================================
+   Состояние
+   ============================================================ */
+let W = 0, H = 0, dpr = 1, scale = 1, ox = 0, oy = 0;
+
+const bgCanvas = document.createElement('canvas');
+const bgx = bgCanvas.getContext('2d');
+
+let stars = [];      // в экранных координатах (нормированных)
+let flakes = [];     // в координатах сцены
+let motes = [];      // магические искры у руки
+let forestTrees = [];
+
+const T0 = performance.now();
+let lastT = 0;
+
+/* подарки — фиксированные позиции (нужны и для фона, и для мерцания) */
+const GIFTS = [
+  { x: 734, y: 612, s: 1.75, c: 0 },
+  { x: 806, y: 626, s: 1.15, c: 1 },
+  { x: 668, y: 628, s: 0.95, c: 2 },
+  { x: 902, y: 630, s: 1.30, c: 3 },
+  { x: 275, y: 626, s: 1.00, c: 1 }
+];
+
+/* ============================================================
+   Генерация данных
+   ============================================================ */
+function initData(){
+  const r = rnd32(20261225);
+
+  /* звёзды — нормированные координаты, чтобы жить в любом разрешении */
+  stars = [];
+  for(let i=0;i<230;i++){
+    stars.push({
+      nx: r(), ny: r(),
+      rad: 0.3 + r()*1.15,
+      ph: r()*TAU, sp: 0.5 + r()*2.4,
+      big: false
+    });
+  }
+  for(let i=0;i<16;i++){
+    stars.push({
+      nx: r(), ny: r()*0.72,
+      rad: 1.3 + r()*1.6,
+      ph: r()*TAU, sp: 1.1 + r()*2,
+      big: true
+    });
+  }
+
+  /* лес */
+  const fr = rnd32(777001);
+  forestTrees = [];
+  for(let i=0;i<54;i++){
+    const x = -40 + fr()*1080;
+    const y = 468 + fr()*78;
+    const s = 0.50 + fr()*0.58;
+    forestTrees.push({ x, y, s, v: i%3, lights: fr() < 0.13 });
+  }
+  forestTrees.sort((a,b)=> a.y - b.y);
+
+  /* снежинки */
+  flakes = [];
+  const rf = rnd32(424242);
+  for(let i=0;i<200;i++){
+    const near = i % 3 === 0;
+    flakes.push({
+      x: rf()*VW,
+      y: rf()*VH,
+      r: near ? 1.5 + rf()*1.7 : 0.7 + rf()*1.0,
+      sp: near ? 34 + rf()*42 : 13 + rf()*22,
+      dr: near ? 11 + rf()*20 : 5 + rf()*11,
+      ph: rf()*TAU,
+      a: near ? 0.55 + rf()*0.4 : 0.24 + rf()*0.36,
+      near
+    });
+  }
+
+  /* магические искры у зазывающей руки */
+  motes = [];
+  for(let i=0;i<18;i++){
+    motes.push({
+      a: rf()*TAU,
+      rad: 55 + rf()*95,
+      sp: 0.22 + rf()*0.45,
+      ph: rf()*TAU,
+      size: 1 + rf()*2,
+      rise: 6 + rf()*22
+    });
+  }
+}
+
+/* ============================================================
+   Размеры / трансформация
+   ============================================================ */
+function resize(){
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+  W = Math.max(320, window.innerWidth);
+  H = Math.max(240, window.innerHeight);
+
+  canvas.width  = Math.round(W * dpr);
+  canvas.height = Math.round(H * dpr);
+  canvas.style.width  = W + 'px';
+  canvas.style.height = H + 'px';
+
+  /* cover: сцена всегда заполняет экран, якорим по низу */
+  scale = Math.max(W / VW, H / VH);
+  ox = (W - VW * scale) / 2;
+  oy = H - VH * scale;
+
+  buildBackground();
+}
+
+function applyWorld(c){
+  c.setTransform(dpr,0,0,dpr,0,0);
+  c.translate(ox, oy);
+  c.scale(scale, scale);
+}
+
+/* ============================================================
+   Статичный фон (горы, лес, земля, реквизит)
+   ============================================================ */
+function mountainRange(c, ridge, baseY, topColor, bottomColor, snowAlpha){
+  const poly = ridge.concat([
+    [ridge[ridge.length-1][0], baseY],
+    [ridge[0][0], baseY]
+  ]);
+  const g = c.createLinearGradient(0, baseY-260, 0, baseY);
+  g.addColorStop(0, topColor);
+  g.addColorStop(1, bottomColor);
+  polygon(c, poly, g);
+
+  if(snowAlpha > 0){
+    const snowEdge = ridge.map((p,i)=>[
+      p[0],
+      p[1] + 9 + (i%2 ? 16 : 5) + Math.sin(i*2.1)*8
+    ]).reverse();
+    polygon(c, ridge.concat(snowEdge),
+      'rgba(216,236,238,' + snowAlpha + ')');
+  }
+}
+
+function drawMountains(c){
+  /* дальний хребет — светлее, «в дымке» */
+  const back = [
+    [-60,470],[ 50,372],[130,318],[210,356],[290,300],[360,342],
+    [430,286],[520,334],[600,302],[690,346],[770,298],[850,334],
+    [930,308],[1010,352],[1060,470]
+  ];
+  mountainRange(c, back, 560, '#5a8497', '#32596b', 0.72);
+
+  /* ближний хребет — темнее */
+  const front = [
+    [-60,520],[ 70,432],[160,392],[250,436],[340,388],[440,428],
+    [540,392],[640,438],[740,398],[840,436],[930,402],[1030,440],[1060,520]
+  ];
+  mountainRange(c, front, 600, '#35617a', '#1d3d4e', 0.55);
+}
+
+function drawForest(c){
+  for(const t of forestTrees){
+    const depth = Math.max(0, Math.min(1, (t.y - 466) / 80));
+    c.globalAlpha = 0.55 + depth * 0.45;
+    tree(c, t.x, t.y, t.s, t.v, t.lights);
+  }
+  c.globalAlpha = 1;
+}
+
+function groundEdge(x){
+  return 470 + Math.sin(x/128)*11 + Math.sin(x/47 + 1.3)*4.5;
+}
+
+function drawGround(c){
+  const pts = [];
+  for(let x=-40; x<=1040; x+=20) pts.push([x, groundEdge(x)]);
+  const poly = pts.concat([[1040, VH+60], [-40, VH+60]]);
+
+  const g = c.createLinearGradient(0, 455, 0, VH);
+  g.addColorStop(0,   '#7fa3b4');
+  g.addColorStop(0.30,'#a9c6d1');
+  g.addColorStop(0.62,'#c8dee4');
+  g.addColorStop(1,   '#dcebee');
+  polygon(c, poly, g);
+
+  /* кромка снега */
+  c.beginPath();
+  for(let x=-40; x<=1040; x+=10){
+    const y = groundEdge(x);
+    x === -40 ? c.moveTo(x,y) : c.lineTo(x,y);
+  }
+  c.strokeStyle = 'rgba(240,250,252,.75)';
+  c.lineWidth = 3;
+  c.lineJoin = 'round';
+  c.stroke();
+
+  /* сугробы */
+  const r = rnd32(50505);
+  for(let i=0;i<30;i++){
+    const x  = -30 + r()*1060;
+    const y  = 496 + r()*156;
+    const rx = 40 + r()*115;
+    const ry = 8 + r()*22;
+    ellipse(c, x, y, rx, ry,
+      i%2 ? 'rgba(255,255,255,.26)' : 'rgba(120,160,180,.16)');
+    ellipse(c, x - rx*0.2, y - ry*0.45, rx*0.6, ry*0.5,
+      'rgba(255,255,255,.32)');
+  }
+
+  /* тёплый круг вокруг Деда Мороза */
+  const warm = c.createRadialGradient(500, 600, 20, 500, 600, 330);
+  warm.addColorStop(0,   'rgba(255,214,150,.30)');
+  warm.addColorStop(0.45,'rgba(240,190,130,.10)');
+  warm.addColorStop(1,   'rgba(240,190,130,0)');
+  c.fillStyle = warm;
+  c.fillRect(0, 330, VW, VH-330);
+
+  /* искры в снегу */
+  for(let i=0;i<240;i++){
+    const x = r()*VW;
+    const y = 490 + r()*150;
+    c.fillStyle = i%3
+      ? 'rgba(255,255,255,.50)'
+      : 'rgba(190,230,240,.45)';
+    c.fillRect(x, y, 1.4, 1.4);
+  }
+}
+
+/* --- бревно --- */
+function drawLog(c,x,y){
+  c.save();
+  c.translate(x,y);
+  c.rotate(-0.03);
+
+  ellipse(c, 4, 10, 112, 14, 'rgba(20,50,70,.18)');
+
+  round(c,-100,-46,200,54,22,'#7d6350');
+  round(c,-96,-50,192,17,8,'#eef6f4');       /* снег на бревне */
+
+  ellipse(c, 98,-19,17,27,'#93745c');
+  ellipse(c, 98,-19,11,19,'#a98a6e');
+  ellipse(c, 98,-19, 5, 9,'#8a6c55');
+  ellipse(c,-98,-19,14,26,'#6d5645');
+
+  c.strokeStyle = 'rgba(90,70,55,.5)';
+  c.lineWidth = 1.5;
+  c.beginPath();
+  c.moveTo(-80,-10); c.lineTo(-20,-13);
+  c.moveTo(-60, -2); c.lineTo( 10, -5);
+  c.moveTo( 20,-12); c.lineTo( 70,-10);
+  c.stroke();
+
+  c.restore();
+}
+
+/* --- снежный ком --- */
+function snowball(c,x,y,r){
+  ellipse(c, x, y + r*0.85, r*1.05, r*0.22, 'rgba(20,50,70,.16)');
+  ellipse(c, x, y, r, r*0.92, '#dfeef2');
+  ellipse(c, x - r*0.30, y - r*0.25, r*0.62, r*0.55, '#f2fbfd');
+  ellipse(c, x + r*0.35, y + r*0.20, r*0.40, r*0.32, '#c3dbe4');
+  ellipse(c, x + r*0.50, y - r*0.05, r*0.22, r*0.18, 'rgba(255,255,255,.7)');
+}
+
+function drawProps(c){
+  drawLog(c, 188, 602);
+
+  snowball(c, 352, 616, 27);
+  snowball(c, 400, 592, 17);
+  snowball(c, 640, 620, 23);
+  snowball(c, 878, 602, 30);
+  snowball(c, 300, 636, 14);
+
+  for(const g of GIFTS){
+    gift(c, g.x, g.y, g.s, g.c, 0);
+  }
+}
+
+/* --- крупные ёлки на переднем плане (обрамление) --- */
+function drawForegroundTrees(c){
+  const fg = [
+    { x: -30, y: 790,  s: 4.6, v: 0, lights: false },
+    { x: 1030, y: 820, s: 4.9, v: 1, lights: true  },
+    { x: 55,  y: 1060, s: 5.4, v: 0, lights: false }
+  ];
+  c.save();
+  try{ c.filter = 'brightness(.46) saturate(.75)'; }catch(e){}
+  for(const f of fg) tree(c, f.x, f.y, f.s, f.v, f.lights);
+  try{ c.filter = 'none'; }catch(e){}
+  c.restore();
+}
+
+function buildBackground(){
+  bgCanvas.width  = Math.max(1, Math.round(W * dpr));
+  bgCanvas.height = Math.max(1, Math.round(H * dpr));
+
+  const c = bgx;
+  c.setTransform(1,0,0,1,0,0);
+  c.clearRect(0,0,bgCanvas.width,bgCanvas.height);
+
+  applyWorld(c);
+  c.save();
+  c.beginPath();
+  c.rect(-2,-2,VW+4,VH+4);
+  c.clip();
+
+  drawMountains(c);
+  drawForest(c);
+  drawGround(c);
+  drawProps(c);
+  drawForegroundTrees(c);
+
+  c.restore();
+  c.setTransform(1,0,0,1,0,0);
+}
+
+/* ============================================================
+   Небо, звёзды и луна — в экранных координатах
+   ============================================================ */
+function drawSky(c){
+  const g = c.createLinearGradient(0,0,0,H);
+  g.addColorStop(0,    '#040e1c');
+  g.addColorStop(0.30, '#08202f');
+  g.addColorStop(0.58, '#123a48');
+  g.addColorStop(0.82, '#1c525c');
+  g.addColorStop(1,    '#2a6a70');
+  c.fillStyle = g;
+  c.fillRect(0,0,W,H);
+
+  /* мягкая полоса свечения у горизонта */
+  const hz = c.createLinearGradient(0, H*0.5, 0, H);
+  hz.addColorStop(0, 'rgba(90,160,165,0)');
+  hz.addColorStop(1, 'rgba(110,180,175,.20)');
+  c.fillStyle = hz;
+  c.fillRect(0, H*0.5, W, H*0.5);
+}
+
+function drawStars(c,t){
+  const skyH = H * 0.58;
+  for(const s of stars){
+    const x = s.nx * W;
+    const y = s.ny * skyH;
+    const a = 0.30 + 0.62 * Math.abs(Math.sin(t*s.sp + s.ph));
+    c.globalAlpha = a;
+    c.fillStyle = '#eef4ea';
+    c.beginPath();
+    c.arc(x, y, s.rad, 0, TAU);
+    c.fill();
+
+    if(s.big){
+      c.globalAlpha = a * 0.45;
+      c.strokeStyle = '#dfeee6';
+      c.lineWidth = 0.7;
+      c.beginPath();
+      c.moveTo(x - s.rad*3, y); c.lineTo(x + s.rad*3, y);
+      c.moveTo(x, y - s.rad*3); c.lineTo(x, y + s.rad*3);
+      c.stroke();
+    }
+  }
+  c.globalAlpha = 1;
+}
+
+function drawMoon(c,t){
+  const mr = Math.max(22, Math.min(70, Math.min(W,H) * 0.055));
+  const mx = W * 0.795;
+  const my = H * 0.185;
+
+  /* пульсирующее сияние */
+  const pulse = 0.16 + 0.05 * Math.sin(t*0.9);
+  const glow = c.createRadialGradient(mx,my,mr*0.5, mx,my,mr*4.2);
+  glow.addColorStop(0,   'rgba(246,231,190,' + (pulse*1.9) + ')');
+  glow.addColorStop(0.35,'rgba(246,231,190,' + (pulse*0.75) + ')');
+  glow.addColorStop(1,   'rgba(246,231,190,0)');
+  c.fillStyle = glow;
+  c.beginPath();
+  c.arc(mx,my,mr*4.2,0,TAU);
+  c.fill();
+
+  /* диск */
+  ellipse(c, mx, my, mr, mr, '#f6ecc8');
+
+  /* кратеры */
+  ellipse(c, mx-mr*0.30, my-mr*0.22, mr*0.20, mr*0.16, 'rgba(214,200,160,.55)');
+  ellipse(c, mx+mr*0.26, my+mr*0.17, mr*0.24, mr*0.20, 'rgba(214,200,160,.45)');
+  ellipse(c, mx+mr*0.04, my-mr*0.44, mr*0.13, mr*0.11, 'rgba(214,200,160,.40)');
+  ellipse(c, mx-mr*0.13, my+mr*0.40, mr*0.11, mr*0.09, 'rgba(214,200,160,.40)');
+
+  /* лёгкая светотень */
+  const sh = c.createRadialGradient(
+    mx - mr*0.35, my - mr*0.35, mr*0.15,
+    mx, my, mr
+  );
+  sh.addColorStop(0,'rgba(255,255,255,.28)');
+  sh.addColorStop(1,'rgba(140,150,140,.20)');
+  c.beginPath();
+  c.arc(mx,my,mr,0,TAU);
+  c.fillStyle = sh;
+  c.fill();
+}
+
+/* ============================================================
+   Снегопад
+   ============================================================ */
+function updateFlakes(dt){
+  for(const f of flakes){
+    f.y += f.sp * dt;
+    f.x += Math.sin(f.ph + f.y * 0.012) * f.dr * dt;
+    if(f.y > VH + 12){
+      f.y = -12;
+      f.x = Math.random() * VW;
+    }
+    if(f.x < -15) f.x = VW + 15;
+    if(f.x > VW + 15) f.x = -15;
+  }
+}
+
+function drawFlakes(c,t,near){
+  for(const f of flakes){
+    if(f.near !== near) continue;
+    c.globalAlpha = f.a * (0.75 + 0.25*Math.sin(t*1.6 + f.ph));
+    c.fillStyle = '#f8fbef';
+    c.beginPath();
+    c.arc(f.x, f.y, f.r, 0, TAU);
+    c.fill();
+  }
+  c.globalAlpha = 1;
+}
+
+/* ============================================================
+   Магические искры у руки + мерцание подарков
+   ============================================================ */
+function drawMotes(c,t){
+  /* рука Деда Мороза примерно здесь: */
+  const hx = 500 + 37 * 2.5;
+  const hy = 596 - 65 * 2.5;
+
+  for(const m of motes){
+    const a = m.ph + t * m.sp;
+    const x = hx + Math.cos(a) * m.rad;
+    const y = hy + Math.sin(a) * m.rad * 0.6
+              - ((t * m.rise) % 120) + 30;
+    const fade = 0.25 + 0.55 * Math.abs(Math.sin(t*1.4 + m.ph));
+    c.globalAlpha = fade;
+    c.fillStyle = '#f7dfa3';
+    c.beginPath();
+    c.arc(x, y, m.size, 0, TAU);
+    c.fill();
+  }
+  c.globalAlpha = 1;
+}
+
+function drawGiftTwinkles(c,t){
+  for(let i=0;i<GIFTS.length;i++){
+    const g = GIFTS[i];
+    const tw = Math.sin(t*2 + i*1.7);
+    if(tw > 0.6){
+      const a = (tw - 0.6) / 0.4;
+      c.globalAlpha = a * 0.9;
+      starShape(c, g.x + 21*g.s, g.y - 55*g.s, 5*g.s, '#fff2c0', 4);
+      c.globalAlpha = 1;
+    }
+  }
+}
+
+/* ============================================================
+   Главный цикл
+   ============================================================ */
+function render(now){
+  const t  = (now - T0) / 1000;
+  const dt = Math.min(0.05, t - lastT);
+  lastT = t;
+
+  updateFlakes(dt);
+
+  ctx.setTransform(1,0,0,1,0,0);
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.clearRect(0,0,W,H);
+
+  /* 1. небо, звёзды, луна — экранные координаты */
+  drawSky(ctx);
+  drawStars(ctx,t);
+  drawMoon(ctx,t);
+
+  /* 2. статичный мир */
+  ctx.drawImage(bgCanvas, 0, 0, W, H);
+
+  /* 3. мир: Дед Мороз и передний снег */
+  applyWorld(ctx);
+
+  drawGiftTwinkles(ctx,t);
+  santaWave(ctx, 500, 596, 2.5, t);
+  drawMotes(ctx,t);
+  drawFlakes(ctx,t,true);
+
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+
+  /* 4. часть снега — перед всем (эффект глубины) */
+  applyWorld(ctx);
+  drawFlakes(ctx,t,false);
+  ctx.setTransform(1,0,0,1,0,0);
+
+  requestAnimationFrame(render);
+}
+
+/* ============================================================
+   Старт
+   ============================================================ */
+let resizeTimer = 0;
+function onResize(){
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(resize, 80);
+}
+
+initData();
+resize();
+requestAnimationFrame(render);
+
+window.addEventListener('resize', onResize, { passive:true });
+window.addEventListener('orientationchange', onResize, { passive:true });
+
+})();
+</script>
+</body>
+</html>
